@@ -172,9 +172,7 @@ func finish(w *worker, name string, histories []history.History, out string, con
 	for _, h := range histories {
 		all.Events = append(all.Events, h.Events...)
 	}
-	if err := w.call("saved", map[string]string{"run": name}, &all); err != nil {
-		return err
-	}
+	noOrder := w.call("saved", map[string]string{"run": name}, &all)
 	if out == "" {
 		out = filepath.Join("runs", name+".jsonl")
 	}
@@ -185,8 +183,8 @@ func finish(w *worker, name string, histories []history.History, out string, con
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(all.Save(file), file.Close()); err != nil {
-		return err
+	if err := errors.Join(all.Save(file), file.Close(), noOrder); err != nil {
+		return err // without the true order there is nothing to check, but what the sessions saw is kept
 	}
 	fmt.Println(out)
 	report(all, control)

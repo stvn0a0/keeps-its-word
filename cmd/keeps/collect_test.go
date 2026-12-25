@@ -2,6 +2,10 @@ package main
 
 import (
 	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -52,6 +56,27 @@ func TestSteadyStaysAtHomeAndRaceAlternates(t *testing.T) {
 				t.Fatalf("step %d is %v", i+1, step)
 			}
 		}
+	}
+}
+
+// When the true order can't be fetched, what the sessions saw must still end up on disk.
+func TestARunIsKeptWithoutTheTrueOrder(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "today's budget is used up", http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	seen := history.History{Events: []history.Event{{Session: "a", Step: 1, Kind: history.Read, Status: history.OK, Count: 1, Newest: 1}}}
+	out := filepath.Join(t.TempDir(), "run.jsonl")
+	if err := finish(&worker{url: server.URL}, "test", []history.History{seen}, out, false); err == nil {
+		t.Error("a missing true order should be reported")
+	}
+	file, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if kept, err := history.Load(file); err != nil || !reflect.DeepEqual(kept.Events, seen.Events) {
+		t.Errorf("got %v (%v), want what the session saw", kept.Events, err)
 	}
 }
 

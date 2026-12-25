@@ -211,7 +211,8 @@ export default {
     if (request.method !== "POST" || !action || !env.KEEPS_KEY || request.headers.get("x-keeps-key") !== env.KEEPS_KEY)
       return new Response("not found", { status: 404 });
     const budget = env.BUDGET.get(env.BUDGET.idFromName("budget"));
-    if ((await budget.add({ read: 0, written: 0 })).spent)
+    // A run that has already started may still fetch its result.
+    if (action !== actions.saved && (await budget.add({ read: 0, written: 0 })).spent)
       return Response.json({ error: "today's budget is used up" }, { status: 429 });
     try {
       const { cost, ...answer } = await action(env, await request.json());

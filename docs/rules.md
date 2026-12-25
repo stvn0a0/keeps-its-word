@@ -28,7 +28,7 @@ The first control saw old answers in only one of its three runs (3 of 739 reads)
 
 **`race -pad 256`** puts 256 KB in every record, so the copies have more to move. Seeds 1 and 2, with and without bookmarks, two sessions per region, 20 steps each, the same pass rule. The same 5% is expected of the control.
 
-**What happened, noted afterwards.** The control saw old answers in 45 of 240 reads, so the 5% was met, but 44 of them came from the copy in Asia-Pacific, which showed none of the new records for about two minutes. The other copies kept up: 1 old answer in 196 reads. So large records may not be the cause. Two runs with bookmarks (seeds 1 and 2) were cut off at 45 seconds during those minutes and are lost. They were repeated four minutes later, when the copy had nearly recovered. The large race also has too few reads (240) to meet rule 2 by itself.
+**What happened, noted afterwards.** The control saw old answers in 45 of 240 reads, so the 5% was met, but 44 of them came from the copy in Asia-Pacific, which showed none of the new records for at least a minute. The other copies kept up: 1 old answer in 196 reads. So large records may not be the cause. Two runs with bookmarks (seeds 1 and 2) were cut off at 45 seconds during those minutes and are lost. They were repeated four minutes later, when the copy had nearly recovered. The large race also has too few reads (240) to meet rule 2 by itself.
 
 ## Added after a review
 
@@ -39,3 +39,5 @@ Two more pairs of `race -pad 256`, seeds 3 and 4, each control right before its 
 ## Last addition of the evening
 
 A run with bookmarks and its control so far ran one after the other, so a burst could hit only one of them. Seeds 5 and 6 run both **at the same time**, each after ten quiet minutes. If the control sees a burst and the sessions with bookmarks don't, the bookmark is the reason.
+
+**What happened, noted afterwards.** Not measured yet. The day's limit on written rows stopped both runs, and the program lost what the sessions had seen because it could not fetch the true order. It now saves that first.
