@@ -71,8 +71,8 @@ func check(args []string) error {
 // to show that the checker would have noticed.
 func report(h history.History, control bool) int {
 	r := checker.Check(h)
-	fmt.Printf("  %d reads (%d from copies), %d confirmed writes, %d without a reply, %d failed reads, %d records saved\n",
-		r.Reads, r.FromCopies, r.Writes, r.Unknown, r.Failed, len(h.Saved))
+	fmt.Printf("  %d reads (%d from copies, %d out of date), %d confirmed writes, %d without a reply, %d failed reads, %d records saved\n",
+		r.Reads, r.FromCopies, r.Old, r.Writes, r.Unknown, r.Failed, len(h.Saved))
 	for _, p := range checker.Promises {
 		line := fmt.Sprintf("  %-38s broken %3d times", p, r.Count(p))
 		if !control {

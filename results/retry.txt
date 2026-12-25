@@ -1,0 +1,9 @@
+retry      killed after   first try had been saved   ended up saved twice
+blind           0 ms        7 of 24                    7 of 24
+blind          25 ms       24 of 24                   24 of 24
+blind         100 ms       24 of 24                   24 of 24
+blind         400 ms       24 of 24                   24 of 24
+with key        0 ms       12 of 24                    0 of 24
+with key       25 ms       24 of 24                    0 of 24
+with key      100 ms       24 of 24                    0 of 24
+with key      400 ms       24 of 24                    0 of 24

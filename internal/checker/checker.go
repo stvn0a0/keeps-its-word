@@ -47,6 +47,7 @@ func (v Violation) String() string {
 type Report struct {
 	Reads, Writes, Unknown, Failed int
 	FromCopies                     int // reads answered by a copy other than the main one
+	Old                            int // reads older than something their session had already seen or written
 	Broken                         []Violation
 }
 
@@ -118,6 +119,9 @@ func Check(h History) Report {
 				}
 				if e.Newest < lastWrite {
 					broken(ReadOwnWrites, "saw up to place %d after writing place %d", e.Newest, lastWrite)
+				}
+				if e.Newest < max(lastRead, lastWrite) {
+					r.Old++
 				}
 				lastRead = max(lastRead, e.Newest)
 			case e.Kind == Write:

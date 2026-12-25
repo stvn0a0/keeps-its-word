@@ -118,6 +118,15 @@ func TestPlantedErrorsAreCaught(t *testing.T) {
 	}
 }
 
+func TestOldAnswersCountOncePerRead(t *testing.T) {
+	// The second read is older than both the session's own write and its first read.
+	h := hist([]Event{write("b", 1, 1, 2), read("b", 2, 2, 2), read("b", 3, 0, 0), read("b", 4, 2, 2)},
+		saved(rec(1, "a", 1), rec(2, "b", 1)))
+	if r := Check(h); r.Old != 1 || len(r.Broken) != 2 {
+		t.Errorf("got %d old answers and %d broken promises, want 1 and 2", r.Old, len(r.Broken))
+	}
+}
+
 func TestSaveAndLoad(t *testing.T) {
 	h := honest(rand.New(rand.NewPCG(9, 9)), 3, 20)
 	var file bytes.Buffer

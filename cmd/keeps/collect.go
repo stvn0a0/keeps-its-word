@@ -38,7 +38,7 @@ func target(flags *flag.FlagSet) func() (*worker, error) {
 		if *url == "" || key == "" {
 			return nil, errors.New("set -url (or KEEPS_URL) and KEEPS_KEY")
 		}
-		return &worker{url: strings.TrimSuffix(*url, "/"), key: key, http: http.Client{Timeout: 2 * time.Minute}}, nil
+		return &worker{url: strings.TrimSuffix(*url, "/"), key: key, http: http.Client{Timeout: 5 * time.Minute}}, nil
 	}
 }
 
