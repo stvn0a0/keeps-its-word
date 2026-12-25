@@ -77,6 +77,7 @@ type session struct {
 	Session   string `json:"session"`
 	Steps     []step `json:"steps"`
 	Bookmarks bool   `json:"bookmarks"`
+	PadBytes  int    `json:"padBytes,omitempty"`
 	From      *place `json:"from,omitempty"`
 }
 
@@ -136,6 +137,7 @@ func run(args []string) error {
 	sessions := flags.Int("sessions", 3, "sessions per region")
 	steps := flags.Int("steps", 20, "steps per session")
 	seed := flags.Uint64("seed", 1, "decides every step")
+	pad := flags.Int("pad", 0, "extra kilobytes in every record")
 	out := flags.String("out", "", "file for the history")
 	flags.Parse(args)
 	w, err := connect()
@@ -156,6 +158,7 @@ func run(args []string) error {
 	failures := make([]error, len(planned))
 	var wait sync.WaitGroup
 	for i, s := range planned {
+		s.PadBytes = *pad << 10
 		wait.Go(func() { failures[i] = w.call("session", s, &histories[i]) })
 	}
 	wait.Wait()

@@ -21,3 +21,9 @@ December 24, 2026.
 The first control saw old answers in only one of its three runs (3 of 739 reads), so it was gentle. The lag measurement shows why: a copy near the writer had the new record by the first look, 120 times out of 120.
 
 **`race`** makes it harder. Every session writes next to the main copy and then reads far away at once, so the far copy has the least time to catch up. **`race-control`** takes the same steps without bookmarks. Seeds 1 to 3 each, 18 sessions of 20 steps, the same pass rule. I expect the control to see old answers in at least 5% of its reads. If it doesn't, this test is too gentle as well.
+
+**Result of that expectation: missed.** The race control saw old answers in about 1% of its reads, not 5%.
+
+## Added after the race
+
+**`race -pad 256`** puts 256 KB in every record, so the copies have more to move. Seeds 1 and 2, with and without bookmarks, two sessions per region, 20 steps each, the same pass rule. The same 5% is expected of the control.

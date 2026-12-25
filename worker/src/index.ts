@@ -1,14 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 
 // The free plan allows 5 million rows read and 100,000 written a day, shared by every site in the account.
-// This test stops itself at a tenth of that.
-const DAILY = { read: 500_000, written: 10_000 };
+// This test stops itself long before that.
+const DAILY = { read: 500_000, written: 15_000 };
 
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS log (
+  `CREATE TABLE IF NOT EXISTS entries (
      n INTEGER PRIMARY KEY AUTOINCREMENT, run TEXT NOT NULL, session TEXT NOT NULL, seq INTEGER NOT NULL,
-     try INTEGER NOT NULL DEFAULT 1, key TEXT UNIQUE)`,
-  "CREATE INDEX IF NOT EXISTS log_run ON log (run, n)",
+     try INTEGER NOT NULL DEFAULT 1, key TEXT, pad BLOB)`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS entries_key ON entries (key) WHERE key IS NOT NULL",
+  "CREATE INDEX IF NOT EXISTS entries_run ON entries (run, n)",
 ];
 
 /** One step of a session, and where it should run. */
@@ -25,6 +26,8 @@ interface Job {
   run: string; session: string; steps: Step[];
   /** false throws the bookmark away after every step: the control. */
   bookmarks: boolean;
+  /** Extra bytes in every record, to give the copies more to move. */
+  padBytes?: number;
   /** Carries on a session that an earlier job started. */
   from?: Place;
 }
@@ -56,8 +59,8 @@ export class Client extends DurableObject<Env> {
       const start = Date.now();
       try {
         const answer = kind === "write"
-          ? await db.prepare("INSERT INTO log (run, session, seq) VALUES (?, ?, ?) RETURNING n").bind(job.run, job.session, seq).run<{ n: number }>()
-          : await db.prepare("SELECT count(*) AS count, coalesce(max(n), 0) AS newest FROM log WHERE run = ?").bind(job.run).run<{ count: number; newest: number }>();
+          ? await db.prepare("INSERT INTO entries (run, session, seq, pad) VALUES (?, ?, ?, zeroblob(?)) RETURNING n").bind(job.run, job.session, seq, job.padBytes ?? 0).run<{ n: number }>()
+          : await db.prepare("SELECT count(*) AS count, coalesce(max(n), 0) AS newest FROM entries WHERE run = ?").bind(job.run).run<{ count: number; newest: number }>();
         Object.assign(event, answer.results[0], whoAnswered(answer.meta));
         spend(cost, answer.meta);
       } catch (error) {
@@ -92,12 +95,12 @@ export class Client extends DurableObject<Env> {
     const cost: Cost = { read: 0, written: 0 };
     const waits: { city?: string; from?: string; main?: boolean; ms: number; stale: number }[] = [];
     for (let i = 0; i < times; i++) {
-      const wrote = await this.env.DB.prepare("INSERT INTO log (run, session, seq) VALUES (?, ?, ?) RETURNING n").bind(run, session, i + 1).run<{ n: number }>();
+      const wrote = await this.env.DB.prepare("INSERT INTO entries (run, session, seq) VALUES (?, ?, ?) RETURNING n").bind(run, session, i + 1).run<{ n: number }>();
       spend(cost, wrote.meta);
       const n = wrote.results[0]!.n;
       const confirmed = Date.now();
       for (let stale = 0; stale < 200; stale++) {
-        const got = await this.env.DB.withSession("first-unconstrained").prepare("SELECT 1 FROM log WHERE n = ?").bind(n).run();
+        const got = await this.env.DB.withSession("first-unconstrained").prepare("SELECT 1 FROM entries WHERE n = ?").bind(n).run();
         spend(cost, got.meta);
         if (got.results.length) {
           waits.push({ city, ...whoAnswered(got.meta), ms: Date.now() - confirmed, stale });
@@ -111,14 +114,14 @@ export class Client extends DurableObject<Env> {
 
 /** Saves one record. With a key, sending it twice still saves it once. */
 async function save(db: D1Database, run: string, session: string, attempt: 1 | 2, key: string | null) {
-  const insert = "INSERT INTO log (run, session, seq, try, key) VALUES (?, ?, 1, ?, ?)";
+  const insert = "INSERT INTO entries (run, session, seq, try, key) VALUES (?, ?, 1, ?, ?)";
   if (key === null) {
     const { results, meta } = await db.prepare(`${insert} RETURNING n`).bind(run, session, attempt, null).run<{ n: number }>();
     return { n: results[0]!.n, meta };
   }
   const [, found] = await db.batch<{ n: number }>([
-    db.prepare(`${insert} ON CONFLICT (key) DO NOTHING`).bind(run, session, attempt, key),
-    db.prepare("SELECT n FROM log WHERE key = ?").bind(key),
+    db.prepare(`${insert} ON CONFLICT (key) WHERE key IS NOT NULL DO NOTHING`).bind(run, session, attempt, key),
+    db.prepare("SELECT n FROM entries WHERE key = ?").bind(key),
   ]);
   return { n: found!.results[0]!.n, meta: found!.meta };
 }
@@ -197,7 +200,7 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
   /** The true order, from the main copy. */
   async saved(env, { run }: { run: string }) {
     const { results, meta } = await env.DB.withSession("first-primary")
-      .prepare("SELECT n, session, seq, try FROM log WHERE run = ? ORDER BY n").bind(run).run();
+      .prepare("SELECT n, session, seq, try FROM entries WHERE run = ? ORDER BY n").bind(run).run();
     return { saved: results, cost: { read: meta.rows_read, written: 0 } };
   },
 };
