@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
-// The free plan's daily limits are shared by every site in the account, so this test keeps to a small part of them.
-const DAILY = { read: 400_000, written: 5_000 };
+// The free plan allows 5 million rows read and 100,000 written a day, shared by every site in the account.
+// This test stops itself at a tenth of that.
+const DAILY = { read: 500_000, written: 10_000 };
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS log (
@@ -24,6 +25,8 @@ interface Job {
   run: string; session: string; steps: Step[];
   /** false throws the bookmark away after every step: the control. */
   bookmarks: boolean;
+  /** Carries on a session that an earlier job started. */
+  from?: Place;
 }
 
 interface Place { firstStep: number; seq: number; bookmark: string | null }
@@ -154,7 +157,8 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
   async session(env, job: Job) {
     const events: Event[] = [];
     const cost: Cost = { read: 0, written: 0 };
-    let place: Place = { firstStep: 1, seq: 0, bookmark: null };
+    let place: Place = job.from ?? { firstStep: 1, seq: 0, bookmark: null };
+    const before = place.firstStep;
     for (let i = 0; i < job.steps.length;) {
       const { region } = job.steps[i]!;
       let end = i;
@@ -164,10 +168,10 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
       events.push(...got.events);
       cost.read += got.cost.read;
       cost.written += got.cost.written;
-      place = { firstStep: end + 1, seq: got.seq, bookmark: job.bookmarks ? got.bookmark : null };
+      place = { firstStep: before + end, seq: got.seq, bookmark: job.bookmarks ? got.bookmark : null };
       i = end;
     }
-    return { events, cost };
+    return { events, next: place, cost };
   },
 
   /** A write whose client dies before the reply, then the same write again from a healthy client. */

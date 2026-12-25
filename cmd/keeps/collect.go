@@ -22,6 +22,9 @@ import (
 // The six regions where D1 keeps copies.
 var regions = []string{"wnam", "enam", "weur", "eeur", "apac", "oc"}
 
+// The main copy was created here.
+const mainRegion = "wnam"
+
 // worker talks to the program that places clients around the world.
 type worker struct {
 	url, key string
@@ -74,24 +77,49 @@ type session struct {
 	Session   string `json:"session"`
 	Steps     []step `json:"steps"`
 	Bookmarks bool   `json:"bookmarks"`
+	From      *place `json:"from,omitempty"`
+}
+
+// place is where a session stopped, so that another client can carry it on.
+type place struct {
+	FirstStep int     `json:"firstStep"`
+	Seq       int     `json:"seq"`
+	Bookmark  *string `json:"bookmark"`
+}
+
+// scenarios lists how sessions can move, and whether they take their bookmark along.
+var scenarios = map[string]struct{ moves, races, bookmarks bool }{
+	"steady":       {bookmarks: true},
+	"travel":       {moves: true, bookmarks: true},
+	"race":         {races: true, bookmarks: true},
+	"control":      {moves: true},
+	"race-control": {races: true},
 }
 
 // plan decides every session's steps before anything runs, so a run can be repeated from its seed.
 func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session, error) {
-	if !slices.Contains([]string{"steady", "travel", "control"}, scenario) {
-		return nil, fmt.Errorf("unknown scenario %q: use steady, travel or control", scenario)
+	how, ok := scenarios[scenario]
+	if !ok {
+		return nil, fmt.Errorf("unknown scenario %q", scenario)
 	}
 	var all []session
 	for _, home := range regions {
 		for i := range sessions {
-			s := session{Run: name, Session: fmt.Sprintf("%s-%d", home, i+1), Bookmarks: scenario != "control"}
-			for range steps {
+			s := session{Run: name, Session: fmt.Sprintf("%s-%d", home, i+1), Bookmarks: how.bookmarks}
+			for at := range steps {
 				next := step{Region: home, Kind: history.Read}
 				if rng.IntN(3) == 0 {
 					next.Kind = history.Write
 				}
-				if scenario != "steady" {
+				if how.moves {
 					next.Region = regions[rng.IntN(len(regions))]
+				}
+				if how.races {
+					// Write next to the main copy, then read far away at once: the copy there has the least time.
+					next = step{Region: mainRegion, Kind: history.Write}
+					if at%2 == 1 {
+						next = step{Region: regions[1+rng.IntN(len(regions)-1)], Kind: history.Read}
+					}
 				}
 				s.Steps = append(s.Steps, next)
 			}
@@ -104,7 +132,7 @@ func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session
 func run(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	connect := target(flags)
-	scenario := flags.String("scenario", "steady", "steady (each session stays in one region), travel (it moves, taking its bookmark along) or control (it moves without)")
+	scenario := flags.String("scenario", "steady", "steady (sessions stay in one region), travel (they move), race (write near the main copy, read far away), control or race-control (the same without bookmarks)")
 	sessions := flags.Int("sessions", 3, "sessions per region")
 	steps := flags.Int("steps", 20, "steps per session")
 	seed := flags.Uint64("seed", 1, "decides every step")
@@ -134,7 +162,7 @@ func run(args []string) error {
 	if err := errors.Join(failures...); err != nil {
 		return err
 	}
-	return finish(w, name, histories, *out, *scenario == "control")
+	return finish(w, name, histories, *out, !scenarios[*scenario].bookmarks)
 }
 
 // finish adds the true order, saves the history and reports on it.

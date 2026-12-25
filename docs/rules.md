@@ -15,3 +15,9 @@ December 24, 2026.
 **The control** moves between regions and throws the bookmark away, seeds 1 to 3. It should see old answers. If it never does, the test was too gentle to prove anything, and that is the result.
 
 **Not claimed.** These runs can't cut the network between Cloudflare's own machines. They show what one careful outside user would see on ordinary days, not that the promise can never break.
+
+## Added after the first nine runs
+
+The first control saw old answers in only one of its three runs (3 of 739 reads), so it was gentle. The lag measurement shows why: a copy near the writer had the new record by the first look, 120 times out of 120.
+
+**`race`** makes it harder. Every session writes next to the main copy and then reads far away at once, so the far copy has the least time to catch up. **`race-control`** takes the same steps without bookmarks. Seeds 1 to 3 each, 18 sessions of 20 steps, the same pass rule. I expect the control to see old answers in at least 5% of its reads. If it doesn't, this test is too gentle as well.

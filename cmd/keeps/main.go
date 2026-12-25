@@ -16,7 +16,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(fmt.Errorf("usage: keeps run|check|lag|retry"))
+		fail(fmt.Errorf("usage: keeps run|check|lag|retry|restore"))
 	}
 	var err error
 	switch command, args := os.Args[1], os.Args[2:]; command {
@@ -28,6 +28,8 @@ func main() {
 		err = lag(args)
 	case "retry":
 		err = retry(args)
+	case "restore":
+		err = restore(args)
 	default:
 		err = fmt.Errorf("unknown command %q", command)
 	}
