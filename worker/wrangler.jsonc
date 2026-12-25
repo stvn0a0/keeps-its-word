@@ -1,0 +1,15 @@
+{
+  "name": "keeps-its-word",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "d1_databases": [{ "binding": "DB", "database_name": "keeps-its-word", "database_id": "3176cfcc-42b7-4bba-b7da-1403ed2487f0" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "CLIENT", "class_name": "Client" },
+      { "name": "BUDGET", "class_name": "Budget" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Client", "Budget"] }],
+  "secrets": { "required": ["KEEPS_KEY"] }
+}

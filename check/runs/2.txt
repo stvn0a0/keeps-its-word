@@ -1,0 +1,58 @@
+
+wnam (ran in LAX), wrote record 7
+  write                 newest    7  from WNAM (main copy)  
+  read in session       newest    7  from WNAM  40
+  read in session       newest    8  from WNAM  28
+  read in session       newest    8  from WNAM  25
+  read in session       newest    8  from WNAM  26
+  read in session       newest    9  from WNAM  25
+  read without history  newest   12  from WNAM  22
+
+enam (ran in MIA), wrote record 8
+  write                 newest    8  from WNAM (main copy)  
+  read in session       newest    8  from ENAM  45
+  read in session       newest    8  from ENAM  43
+  read in session       newest   12  from ENAM  46
+  read in session       newest   12  from ENAM  46
+  read in session       newest   12  from ENAM  44
+  read without history  newest   12  from ENAM  45
+
+weur (ran in LIS), wrote record 9
+  write                 newest    9  from WNAM (main copy)  
+  read in session       newest   12  from WEUR  44
+  read in session       newest   12  from WEUR  39
+  read in session       newest   12  from WEUR  37
+  read in session       newest   12  from WEUR  37
+  read in session       newest   12  from WEUR  39
+  read without history  newest   12  from WEUR  38
+
+eeur (ran in ARN), wrote record 11
+  write                 newest   11  from WNAM (main copy)  
+  read in session       newest   12  from WEUR  36
+  read in session       newest   12  from WEUR  34
+  read in session       newest   12  from WEUR  39
+  read in session       newest   12  from WEUR  35
+  read in session       newest   12  from WEUR  35
+  read without history  newest   12  from WEUR  44
+
+apac (ran in SIN), wrote record 12
+  write                 newest   12  from WNAM (main copy)  
+  read in session       newest   12  from APAC  44
+  read in session       newest   12  from APAC  45
+  read in session       newest   12  from APAC  43
+  read in session       newest   12  from APAC  45
+  read in session       newest   12  from APAC  45
+  read without history  newest   12  from APAC  52
+
+oc (ran in SYD), wrote record 10
+  write                 newest   10  from WNAM (main copy)  
+  read in session       newest   10  from OC  36
+  read in session       newest   12  from OC  25
+  read in session       newest   12  from OC  27
+  read in session       newest   12  from OC  25
+  read in session       newest   12  from OC  24
+  read without history  newest   12  from OC  21
+
+Run 2: 36 of 42 answers came from a copy other than the main one.
+Own write missing: 0. Went back in time: 0.
+Worldwide copies are answering on this plan.

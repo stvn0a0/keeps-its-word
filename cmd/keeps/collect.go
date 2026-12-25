@@ -1,0 +1,291 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stvn0a0/keeps-its-word/internal/history"
+)
+
+// The six regions where D1 keeps copies.
+var regions = []string{"wnam", "enam", "weur", "eeur", "apac", "oc"}
+
+// worker talks to the program that places clients around the world.
+type worker struct {
+	url, key string
+	http     http.Client
+}
+
+func target(flags *flag.FlagSet) func() (*worker, error) {
+	url := flags.String("url", os.Getenv("KEEPS_URL"), "address of the Worker (or KEEPS_URL)")
+	return func() (*worker, error) {
+		key := os.Getenv("KEEPS_KEY")
+		if *url == "" || key == "" {
+			return nil, errors.New("set -url (or KEEPS_URL) and KEEPS_KEY")
+		}
+		return &worker{url: strings.TrimSuffix(*url, "/"), key: key, http: http.Client{Timeout: 2 * time.Minute}}, nil
+	}
+}
+
+func (w *worker) call(action string, body, answer any) error {
+	sent, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequest("POST", w.url+"/"+action, bytes.NewReader(sent))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("x-keeps-key", w.key)
+	reply, err := w.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer reply.Body.Close()
+	got, err := io.ReadAll(reply.Body)
+	if err != nil {
+		return err
+	}
+	if reply.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s %s", action, reply.Status, got)
+	}
+	return json.Unmarshal(got, answer)
+}
+
+type step struct {
+	Region string `json:"region"`
+	Kind   string `json:"kind"`
+}
+
+type session struct {
+	Run       string `json:"run"`
+	Session   string `json:"session"`
+	Steps     []step `json:"steps"`
+	Bookmarks bool   `json:"bookmarks"`
+}
+
+// plan decides every session's steps before anything runs, so a run can be repeated from its seed.
+func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session, error) {
+	if !slices.Contains([]string{"steady", "travel", "control"}, scenario) {
+		return nil, fmt.Errorf("unknown scenario %q: use steady, travel or control", scenario)
+	}
+	var all []session
+	for _, home := range regions {
+		for i := range sessions {
+			s := session{Run: name, Session: fmt.Sprintf("%s-%d", home, i+1), Bookmarks: scenario != "control"}
+			for range steps {
+				next := step{Region: home, Kind: history.Read}
+				if rng.IntN(3) == 0 {
+					next.Kind = history.Write
+				}
+				if scenario != "steady" {
+					next.Region = regions[rng.IntN(len(regions))]
+				}
+				s.Steps = append(s.Steps, next)
+			}
+			all = append(all, s)
+		}
+	}
+	return all, nil
+}
+
+func run(args []string) error {
+	flags := flag.NewFlagSet("run", flag.ExitOnError)
+	connect := target(flags)
+	scenario := flags.String("scenario", "steady", "steady (each session stays in one region), travel (it moves, taking its bookmark along) or control (it moves without)")
+	sessions := flags.Int("sessions", 3, "sessions per region")
+	steps := flags.Int("steps", 20, "steps per session")
+	seed := flags.Uint64("seed", 1, "decides every step")
+	out := flags.String("out", "", "file for the history")
+	flags.Parse(args)
+	w, err := connect()
+	if err != nil {
+		return err
+	}
+	name := fmt.Sprintf("%s-%d-%s", *scenario, *seed, time.Now().UTC().Format("0102T150405"))
+	planned, err := plan(*scenario, name, *sessions, *steps, rand.New(rand.NewPCG(*seed, 0)))
+	if err != nil {
+		return err
+	}
+	if err := w.call("setup", struct{}{}, &struct{}{}); err != nil {
+		return err
+	}
+
+	// All sessions run at the same time, so their writes really compete.
+	histories := make([]history.History, len(planned))
+	failures := make([]error, len(planned))
+	var wait sync.WaitGroup
+	for i, s := range planned {
+		wait.Go(func() { failures[i] = w.call("session", s, &histories[i]) })
+	}
+	wait.Wait()
+	if err := errors.Join(failures...); err != nil {
+		return err
+	}
+	return finish(w, name, histories, *out, *scenario == "control")
+}
+
+// finish adds the true order, saves the history and reports on it.
+func finish(w *worker, name string, histories []history.History, out string, control bool) error {
+	var all history.History
+	for _, h := range histories {
+		all.Events = append(all.Events, h.Events...)
+	}
+	if err := w.call("saved", map[string]string{"run": name}, &all); err != nil {
+		return err
+	}
+	if out == "" {
+		out = filepath.Join("runs", name+".jsonl")
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	file, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(all.Save(file), file.Close()); err != nil {
+		return err
+	}
+	fmt.Println(out)
+	report(all, control)
+	return nil
+}
+
+// retry kills clients while their write is on the way, sends the write again, and counts what was saved twice.
+func retry(args []string) error {
+	flags := flag.NewFlagSet("retry", flag.ExitOnError)
+	connect := target(flags)
+	each := flags.Int("each", 4, "writes per region and waiting time")
+	flags.Parse(args)
+	w, err := connect()
+	if err != nil {
+		return err
+	}
+	if err := w.call("setup", struct{}{}, &struct{}{}); err != nil {
+		return err
+	}
+	waits := []int{0, 25, 100, 400} // milliseconds between sending the write and dying
+	fmt.Println("retry      killed after   first try had been saved   ended up saved twice")
+	for _, keyed := range []bool{false, true} {
+		for _, after := range waits {
+			name := fmt.Sprintf("retry-%t-%d-%s", keyed, after, time.Now().UTC().Format("0102T150405"))
+			var wait sync.WaitGroup
+			var lock sync.Mutex
+			var all history.History
+			var failures []error
+			for _, region := range regions {
+				for i := range *each {
+					wait.Go(func() {
+						var h history.History
+						err := w.call("crash", map[string]any{"run": name, "session": fmt.Sprintf("%s-%d", region, i+1),
+							"region": region, "afterMs": after, "keyed": keyed}, &h)
+						lock.Lock()
+						defer lock.Unlock()
+						failures = append(failures, err)
+						all.Events = append(all.Events, h.Events...)
+					})
+				}
+			}
+			wait.Wait()
+			if err := errors.Join(failures...); err != nil {
+				return err
+			}
+			if err := w.call("saved", map[string]string{"run": name}, &all); err != nil {
+				return err
+			}
+			total := len(regions) * *each
+			first, twice := countRetries(all)
+			kind := "blind"
+			if keyed {
+				kind = "with key"
+			}
+			fmt.Printf("%-9s  %6d ms      %3d of %-3d                 %3d of %d\n", kind, after, first, total, twice, total)
+		}
+	}
+	return nil
+}
+
+// countRetries tells how many first tries had been saved after all, and how many writes are saved twice.
+func countRetries(h history.History) (first, twice int) {
+	rows := map[string]int{}
+	for _, r := range h.Saved {
+		if r.Try == 1 {
+			first++
+		}
+		rows[r.Session]++
+	}
+	for _, n := range rows {
+		if n > 1 {
+			twice++
+		}
+	}
+	return first, twice
+}
+
+func lag(args []string) error {
+	flags := flag.NewFlagSet("lag", flag.ExitOnError)
+	connect := target(flags)
+	times := flags.Int("times", 20, "writes per region")
+	flags.Parse(args)
+	w, err := connect()
+	if err != nil {
+		return err
+	}
+	if err := w.call("setup", struct{}{}, &struct{}{}); err != nil {
+		return err
+	}
+	name := "lag-" + time.Now().UTC().Format("0102T150405")
+	fmt.Println("region  ran in  answered by    typical   slowest   first look was too old")
+	for _, region := range regions { // one region at a time, so the writes don't disturb each other
+		var got struct {
+			Waits []struct {
+				City, From string
+				Main       bool
+				Ms         float64
+				Stale      int
+			}
+		}
+		if err := w.call("lag", map[string]any{"run": name, "region": region, "times": *times}, &got); err != nil {
+			return err
+		}
+		if len(got.Waits) == 0 {
+			fmt.Printf("%-6s  no copy showed the write in time\n", region)
+			continue
+		}
+		var ms []float64
+		old, from := 0, map[string]bool{}
+		for _, one := range got.Waits {
+			ms = append(ms, one.Ms)
+			if one.Stale > 0 {
+				old++
+			}
+			label := one.From
+			if one.Main {
+				label += " (main)"
+			}
+			from[label] = true
+		}
+		slices.Sort(ms)
+		names := []string{}
+		for n := range from {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		fmt.Printf("%-6s  %-6s  %-12s  %5.0f ms  %5.0f ms   %d of %d\n", region, got.Waits[0].City,
+			strings.Join(names, ", "), ms[len(ms)/2], ms[len(ms)-1], old, len(got.Waits))
+	}
+	return nil
+}
