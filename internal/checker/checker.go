@@ -103,6 +103,7 @@ func Check(h History) Report {
 			}
 			switch {
 			case e.Status == Unknown:
+				// It may land at any later moment, so its place says nothing about the session's order.
 				r.Unknown++
 			case e.Status != OK:
 				r.Failed++

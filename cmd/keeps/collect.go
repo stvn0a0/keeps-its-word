@@ -162,10 +162,8 @@ func run(args []string) error {
 		wait.Go(func() { failures[i] = w.call("session", s, &histories[i]) })
 	}
 	wait.Wait()
-	if err := errors.Join(failures...); err != nil {
-		return err
-	}
-	return finish(w, name, histories, *out, !scenarios[*scenario].bookmarks)
+	// The runs that go wrong are the interesting ones, so keep what the other sessions saw.
+	return errors.Join(errors.Join(failures...), finish(w, name, histories, *out, !scenarios[*scenario].bookmarks))
 }
 
 // finish adds the true order, saves the history and reports on it.

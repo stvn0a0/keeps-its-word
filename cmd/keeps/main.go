@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"math/rand/v2"
@@ -47,7 +48,7 @@ func check(args []string) error {
 	flags := flag.NewFlagSet("check", flag.ExitOnError)
 	control := flags.Bool("control", false, "the run threw its bookmarks away, so broken promises are expected")
 	flags.Parse(args)
-	broken := 0
+	var total outcome
 	for _, path := range flags.Args() {
 		file, err := os.Open(path)
 		if err != nil {
@@ -59,24 +60,50 @@ func check(args []string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		fmt.Printf("%s\n", path)
-		broken += report(h, *control)
+		one := report(h, *control)
+		total.broken += one.broken
+		total.old += one.old
+		total.missed += one.missed
 	}
-	if broken > 0 && !*control {
-		return fmt.Errorf("%d broken promises", broken)
+	return total.verdict(*control)
+}
+
+// outcome sums up what was found in one or more histories.
+type outcome struct {
+	broken int // broken promises
+	old    int // reads that were out of date
+	missed int // rules whose planted errors were not all caught
+}
+
+func (o outcome) verdict(control bool) error {
+	switch {
+	case control && o.old == 0:
+		return errors.New("the control saw no old answers, so it proves nothing")
+	case control:
+		return nil
+	case o.broken > 0:
+		return fmt.Errorf("%d broken promises", o.broken)
+	case o.missed > 0:
+		return fmt.Errorf("the checker could not prove itself for %d rules", o.missed)
 	}
 	return nil
 }
 
 // report prints what the checker found, then breaks each promise on purpose in a copy of the same history
 // to show that the checker would have noticed.
-func report(h history.History, control bool) int {
+func report(h history.History, control bool) outcome {
 	r := checker.Check(h)
+	result := outcome{broken: len(r.Broken), old: r.Old}
 	fmt.Printf("  %d reads (%d from copies, %d out of date), %d confirmed writes, %d without a reply, %d failed reads, %d records saved\n",
 		r.Reads, r.FromCopies, r.Old, r.Writes, r.Unknown, r.Failed, len(h.Saved))
 	for _, p := range checker.Promises {
 		line := fmt.Sprintf("  %-38s broken %3d times", p, r.Count(p))
 		if !control {
-			line += "   " + selfTest(h, p)
+			caught, planted := selfTest(h, p)
+			line += fmt.Sprintf("   planted errors caught: %d of %d", caught, planted)
+			if planted == 0 || caught < planted {
+				result.missed++
+			}
 		}
 		fmt.Println(line)
 	}
@@ -87,21 +114,21 @@ func report(h history.History, control bool) int {
 		}
 		fmt.Println("  -", v)
 	}
-	return len(r.Broken)
+	return result
 }
 
-func selfTest(h history.History, p checker.Promise) string {
-	const tries = 100
-	caught, planted := 0, 0
-	for seed := range uint64(tries) {
+// selfTest breaks one rule in 100 copies of a history and counts how often the checker notices.
+func selfTest(h history.History, p checker.Promise) (caught, planted int) {
+	before := checker.Check(h).Count(p)
+	for seed := range uint64(100) {
 		bad, ok := checker.Plant(h, p, rand.New(rand.NewPCG(seed, 0)))
 		if !ok {
-			return "no place to plant an error"
+			return 0, 0
 		}
 		planted++
-		if checker.Check(bad).Count(p) > checker.Check(h).Count(p) {
+		if checker.Check(bad).Count(p) > before {
 			caught++
 		}
 	}
-	return fmt.Sprintf("planted errors caught: %d of %d", caught, planted)
+	return caught, planted
 }

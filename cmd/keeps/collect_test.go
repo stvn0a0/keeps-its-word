@@ -55,6 +55,32 @@ func TestSteadyStaysAtHomeAndRaceAlternates(t *testing.T) {
 	}
 }
 
+func TestVerdict(t *testing.T) {
+	cases := []struct {
+		name    string
+		o       outcome
+		control bool
+		passes  bool
+	}{
+		{"clean", outcome{}, false, true},
+		{"broken promise", outcome{broken: 1}, false, false},
+		{"missed planted error", outcome{missed: 1}, false, false},
+		{"control with old answers", outcome{broken: 3, old: 2}, true, true},
+		{"control without old answers", outcome{}, true, false},
+	}
+	for _, c := range cases {
+		if err := c.o.verdict(c.control); (err == nil) != c.passes {
+			t.Errorf("%s: got %v", c.name, err)
+		}
+	}
+}
+
+func TestAHistoryWithNothingToBreakFails(t *testing.T) {
+	if report(history.History{}, false).verdict(false) == nil {
+		t.Error("an empty history should not count as a pass")
+	}
+}
+
 func TestUnknownScenario(t *testing.T) {
 	if _, err := plan("fast", "test", 1, 1, rand.New(rand.NewPCG(1, 0))); err == nil {
 		t.Error("an unknown scenario should be refused")
