@@ -1,0 +1,13 @@
+{
+  // A throwaway check: do D1's worldwide copies answer on the free plan?
+  // Use a Cloudflare account that hosts nothing else, because daily limits are shared by the whole account.
+  "name": "keeps-its-word-check",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "keeps-its-word", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "durable_objects": { "bindings": [{ "name": "PROBE", "class_name": "Probe" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Probe"] }]
+}
