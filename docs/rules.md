@@ -33,3 +33,9 @@ The first control saw old answers in only one of its three runs (3 of 739 reads)
 ## Added after a review
 
 Two more pairs of `race -pad 256`, seeds 3 and 4, each control right before its run with bookmarks, with five minutes of time. The question: does the copy fall behind again when the table isn't new? I don't know what to expect.
+
+**What happened, noted afterwards.** Seed 3, the first run after 15 quiet minutes: all five far copies fell behind, 65 of 120 reads out of date. The run with bookmarks started seconds later: 0 of 120. Seed 4: 1 of 120 and 0 of 120. So old answers come in bursts, and may follow a quiet spell.
+
+## Last addition of the evening
+
+A run with bookmarks and its control so far ran one after the other, so a burst could hit only one of them. Seeds 5 and 6 run both **at the same time**, each after ten quiet minutes. If the control sees a burst and the sessions with bookmarks don't, the bookmark is the reason.
