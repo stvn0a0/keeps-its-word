@@ -30,7 +30,7 @@ func restore(args []string) error {
 	if err := w.call("setup", struct{}{}, &struct{}{}); err != nil {
 		return err
 	}
-	name := "restore-" + time.Now().UTC().Format("0102T150405")
+	name := runName("restore", time.Now())
 	take := func(who, region string, from *place, kinds ...string) (part, error) {
 		s := session{Run: name, Session: who, Bookmarks: true, From: from}
 		for _, kind := range kinds {
