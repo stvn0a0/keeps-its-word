@@ -94,6 +94,7 @@ export class Client extends DurableObject<Env> {
     const city = await this.city();
     const cost: Cost = { read: 0, written: 0 };
     const waits: { city?: string; from?: string; main?: boolean; ms: number; stale: number }[] = [];
+    const late: { city?: string; ms: number }[] = []; // writes that no look showed, the slowest of all
     for (let i = 0; i < times; i++) {
       const wrote = await this.env.DB.prepare("INSERT INTO entries (run, session, seq) VALUES (?, ?, ?) RETURNING n").bind(run, session, i + 1).run<{ n: number }>();
       spend(cost, wrote.meta);
@@ -107,8 +108,9 @@ export class Client extends DurableObject<Env> {
           break;
         }
       }
+      if (waits.length + late.length === i) late.push({ city, ms: Date.now() - confirmed });
     }
-    return { waits, cost };
+    return { waits, late, cost };
   }
 }
 
@@ -193,8 +195,8 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
   },
 
   async lag(env, { run, region, times }: { run: string; region: DurableObjectLocationHint; times: number }) {
-    const { waits, cost } = await near(env, region, region).lag(run, `lag-${region}`, times);
-    return { waits, cost };
+    const { waits, late, cost } = await near(env, region, region).lag(run, `lag-${region}`, times);
+    return { waits, late, cost };
   },
 
   /** The true order, from the main copy. */
