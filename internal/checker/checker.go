@@ -79,6 +79,14 @@ func (o order) upTo(n int64) int64 {
 	return int64(sort.Search(len(o), func(i int) bool { return o[i].N > n }))
 }
 
+// newestOf is the place of the last of the first count records, or 0 when there are none.
+func (o order) newestOf(count int64) int64 {
+	if count == 0 {
+		return 0
+	}
+	return o[count-1].N
+}
+
 // writeID names one write, whatever place it got.
 type writeID struct {
 	session string
@@ -112,8 +120,11 @@ func Check(h History) Report {
 				if !e.Main {
 					r.FromCopies++
 				}
-				if expected := truth.upTo(e.Newest); e.Count != expected {
+				expected := truth.upTo(e.Newest)
+				if e.Count != expected {
 					broken(UnbrokenOrder, "saw %d records up to place %d, but there are %d", e.Count, e.Newest, expected)
+				} else if newest := truth.newestOf(expected); e.Newest != newest {
+					broken(UnbrokenOrder, "saw %d records up to place %d, but the last of them has place %d", e.Count, e.Newest, newest)
 				}
 				if e.Newest < lastRead {
 					broken(MonotonicReads, "saw up to place %d after having seen place %d", e.Newest, lastRead)
