@@ -2,4 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
-runs/
+/runs/
+/keeps
+/keeps.exe
+worker/src/runtime.d.ts

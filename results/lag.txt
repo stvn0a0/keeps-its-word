@@ -1,0 +1,7 @@
+region  ran in  answered by    typical   slowest   first look was too old
+wnam    LAX     WNAM             25 ms     33 ms   0 of 20
+enam    EWR     ENAM             10 ms     14 ms   0 of 20
+weur    LHR     WEUR             16 ms     24 ms   0 of 20
+eeur    MXP     EEUR             20 ms     25 ms   0 of 20
+apac    KIX     APAC             11 ms     18 ms   0 of 20
+oc      BNE     OC               37 ms     40 ms   0 of 20

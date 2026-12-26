@@ -1,0 +1,15 @@
+{
+  "name": "keeps-its-word-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "wrangler types --include-runtime=true src/runtime.d.ts",
+    "check": "npm run types && tsc --noEmit",
+    "dev": "wrangler dev --port 8799",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "wrangler": "^4.143.0"
+  }
+}
