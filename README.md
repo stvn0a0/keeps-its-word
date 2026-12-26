@@ -54,7 +54,7 @@ go run ./cmd/keeps check results/travel-1.jsonl
 go run ./cmd/keeps check -control results/race-control-large-3.jsonl
 ```
 
-To run your own, create a D1 database in western North America (`--location wnam`) with read replication on, put its id in `worker/wrangler.jsonc`, set a `KEEPS_KEY` secret and deploy the `worker` folder. The Worker accepts no new work after 15,000 written rows a day, because the free plan's limits are shared by everything in the account.
+To run your own, create a D1 database in western North America (`--location wnam`) with read replication on, put its id in `worker/wrangler.jsonc`, set a `KEEPS_KEY` secret and deploy the `worker` folder. The Worker refuses work that could take the day past 15,000 written rows, because the free plan's limits are shared by everything in the account. Work that is still running counts with the most it can use.
 
 ## What this doesn't show
 

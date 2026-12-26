@@ -80,6 +80,7 @@ type session struct {
 	Steps     []step `json:"steps"`
 	Bookmarks bool   `json:"bookmarks"`
 	PadBytes  int    `json:"padBytes,omitempty"`
+	RunWrites int    `json:"runWrites"` // planned writes of the whole run, so the Worker knows what a read can cost
 	From      *place `json:"from,omitempty"`
 }
 
@@ -106,6 +107,7 @@ func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session
 		return nil, fmt.Errorf("unknown scenario %q", scenario)
 	}
 	var all []session
+	writes := 0
 	for _, home := range regions {
 		for i := range sessions {
 			s := session{Run: name, Session: fmt.Sprintf("%s-%d", home, i+1), Bookmarks: how.bookmarks}
@@ -124,10 +126,16 @@ func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session
 						next = step{Region: regions[1+rng.IntN(len(regions)-1)], Kind: history.Read}
 					}
 				}
+				if next.Kind == history.Write {
+					writes++
+				}
 				s.Steps = append(s.Steps, next)
 			}
 			all = append(all, s)
 		}
+	}
+	for i := range all {
+		all[i].RunWrites = writes
 	}
 	return all, nil
 }

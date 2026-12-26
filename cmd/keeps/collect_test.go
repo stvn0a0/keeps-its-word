@@ -158,6 +158,25 @@ func TestAHistoryWithNothingToBreakFails(t *testing.T) {
 	}
 }
 
+// The Worker sets rows aside for every read, and a read goes through all records of the run.
+func TestEverySessionKnowsTheWritesOfTheRun(t *testing.T) {
+	for scenario := range scenarios {
+		all, writes := planned(t, scenario), 0
+		for _, s := range all {
+			for _, step := range s.Steps {
+				if step.Kind == history.Write {
+					writes++
+				}
+			}
+		}
+		for _, s := range all {
+			if s.RunWrites != writes || writes == 0 {
+				t.Fatalf("%s: %s says %d writes, want %d", scenario, s.Session, s.RunWrites, writes)
+			}
+		}
+	}
+}
+
 func TestUnknownScenario(t *testing.T) {
 	if _, err := plan("fast", "test", 1, 1, rand.New(rand.NewPCG(1, 0))); err == nil {
 		t.Error("an unknown scenario should be refused")
