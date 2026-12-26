@@ -4,6 +4,11 @@ import { DurableObject } from "cloudflare:workers";
 // This test stops itself long before that.
 const DAILY = { read: 500_000, written: 15_000 };
 
+/** The most one saved record can use: its row, two indexes and the counter behind n. */
+const WRITE: Cost = { read: 2, written: 4 };
+/** How often a client looks for its new record before it gives up. */
+const LOOKS = 200;
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS entries (
      n INTEGER PRIMARY KEY AUTOINCREMENT, run TEXT NOT NULL, session TEXT NOT NULL, seq INTEGER NOT NULL,
@@ -24,6 +29,8 @@ interface Event {
 
 interface Job {
   run: string; session: string; steps: Step[];
+  /** Planned writes of all sessions in the run. A read goes through every record its run has, so this limits its cost. */
+  runWrites: number;
   /** false throws the bookmark away after every step: the control. */
   bookmarks: boolean;
   /** Extra bytes in every record, to give the copies more to move. */
@@ -67,6 +74,8 @@ export class Client extends DurableObject<Env> {
         // An error on a write doesn't say whether it was saved.
         event.status = kind === "write" ? "unknown" : "failed";
         event.error = String(error);
+        // Nor does it say what was used, so count the most.
+        add(cost, stepAllowance(job, kind));
       }
       event.ms = Date.now() - start;
       events.push(event);
@@ -99,7 +108,7 @@ export class Client extends DurableObject<Env> {
       spend(cost, wrote.meta);
       const n = wrote.results[0]!.n;
       const confirmed = Date.now();
-      for (let stale = 0; stale < 200; stale++) {
+      for (let stale = 0; stale < LOOKS; stale++) {
         const got = await this.env.DB.withSession("first-unconstrained").prepare("SELECT 1 FROM entries WHERE n = ?").bind(n).run();
         spend(cost, got.meta);
         if (got.results.length) {
@@ -130,30 +139,64 @@ function whoAnswered(meta: D1Meta) {
   return { from: meta.served_by_region, main: meta.served_by_primary ?? true };
 }
 
-function spend(cost: Cost, meta: D1Meta) {
-  cost.read += meta.rows_read;
-  cost.written += meta.rows_written;
+function add(cost: Cost, more: Cost) {
+  cost.read += more.read;
+  cost.written += more.written;
 }
+
+const spend = (cost: Cost, meta: D1Meta) => add(cost, { read: meta.rows_read, written: meta.rows_written });
 
 /** Counts the rows used today, in one place. */
 export class Budget extends DurableObject<Env> {
-  add({ read, written }: Cost) {
+  /**
+   * Sets an allowance aside before any work starts. It counts as used from now on, so work that starts at the
+   * same moment sees it too. Returns the day it counts for, or null when that day has no room for it.
+   */
+  reserve(allowance: Cost, refusable: boolean) {
     const day = new Date().toISOString().slice(0, 10);
-    const used = this.ctx.storage.kv.get<Cost>(day) ?? { read: 0, written: 0 };
-    used.read += read;
-    used.written += written;
+    const used = this.#used(day);
+    add(used, allowance);
+    if (refusable && (used.read > DAILY.read || used.written > DAILY.written)) return null;
     this.ctx.storage.kv.put(day, used);
-    return { ...used, spent: used.read >= DAILY.read || used.written >= DAILY.written };
+    return day;
+  }
+
+  /** Puts the real cost in place of the allowance. Work that fails never gets here, so its allowance stays. */
+  settle(day: string, allowance: Cost, cost: Cost) {
+    const used = this.#used(day);
+    add(used, { read: cost.read - allowance.read, written: cost.written - allowance.written });
+    this.ctx.storage.kv.put(day, used);
+    return used;
+  }
+
+  #used(day: string) {
+    return this.ctx.storage.kv.get<Cost>(day) ?? { read: 0, written: 0 };
   }
 }
+
+const stepAllowance = (job: Job, kind: Step["kind"]): Cost => (kind === "write" ? WRITE : { read: job.runWrites, written: 0 });
+
+/** The most each action can use. */
+const allowances: Record<string, (body: any) => Cost> = {
+  setup: () => ({ read: 10, written: 10 }), // only the first one creates anything
+  session(job: Job) {
+    const most: Cost = { read: 0, written: 0 };
+    for (const { kind } of job.steps) add(most, stepAllowance(job, kind));
+    return most;
+  },
+  crash: () => ({ read: 2 * WRITE.read, written: 2 * WRITE.written }),
+  lag: ({ times }: { times: number }) => ({ read: times * (WRITE.read + LOOKS), written: times * WRITE.written }),
+  saved: () => ({ read: DAILY.written, written: 0 }), // a run can't have more records than the rows written in a day
+};
 
 const near = (env: Env, name: string, region: DurableObjectLocationHint) =>
   env.CLIENT.get(env.CLIENT.idFromName(name), { locationHint: region });
 
 const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & Record<string, unknown>>> = {
   async setup(env) {
-    await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
-    return { cost: { read: 0, written: 0 } };
+    const cost: Cost = { read: 0, written: 0 };
+    for (const { meta } of await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)))) spend(cost, meta);
+    return { cost };
   },
 
   /** Runs one session. Every change of region hands the bookmark to a client somewhere else. */
@@ -169,8 +212,7 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
       const part = { ...job, steps: job.steps.slice(i, end) };
       const got = await near(env, region, region).take(part, place);
       events.push(...got.events);
-      cost.read += got.cost.read;
-      cost.written += got.cost.written;
+      add(cost, got.cost);
       place = { firstStep: before + end, seq: got.seq, bookmark: job.bookmarks ? got.bookmark : null };
       i = end;
     }
@@ -189,7 +231,7 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
     // The first write may still be on its way. Give it time to land, so the count at the end is final.
     await scheduler.wait(1000);
     const second = await near(env, region, region).retry(run, session, key, region);
-    return { events: [first, second], cost: { read: 4, written: 8 } };
+    return { events: [first, second], cost: allowances.crash!({}) }; // the first client can't report what it used
   },
 
   async lag(env, { run, region, times }: { run: string; region: DurableObjectLocationHint; times: number }) {
@@ -207,16 +249,21 @@ const actions: Record<string, (env: Env, body: any) => Promise<{ cost: Cost } & 
 
 export default {
   async fetch(request, env) {
-    const action = actions[new URL(request.url).pathname.slice(1)];
+    const name = new URL(request.url).pathname.slice(1);
+    const action = actions[name];
     if (request.method !== "POST" || !action || !env.KEEPS_KEY || request.headers.get("x-keeps-key") !== env.KEEPS_KEY)
       return new Response("not found", { status: 404 });
     const budget = env.BUDGET.get(env.BUDGET.idFromName("budget"));
-    // A run that has already started may still fetch its result.
-    if (action !== actions.saved && (await budget.add({ read: 0, written: 0 })).spent)
-      return Response.json({ error: "today's budget is used up" }, { status: 429 });
     try {
-      const { cost, ...answer } = await action(env, await request.json());
-      return Response.json({ ...answer, today: await budget.add(cost) });
+      const body = await request.json();
+      const allowance = allowances[name]!(body);
+      if (!Number.isFinite(allowance.read + allowance.written))
+        return Response.json({ error: "the job doesn't say how much it can use" }, { status: 400 });
+      // A run that has already started may still fetch its result.
+      const day = await budget.reserve(allowance, name !== "saved");
+      if (day === null) return Response.json({ error: "too little is left of today's budget" }, { status: 429 });
+      const { cost, ...answer } = await action(env, body);
+      return Response.json({ ...answer, today: await budget.settle(day, allowance, cost) });
     } catch (error) {
       return Response.json({ error: String(error) }, { status: 500 });
     }

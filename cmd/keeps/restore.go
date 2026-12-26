@@ -32,7 +32,8 @@ func restore(args []string) error {
 	}
 	name := "restore-" + time.Now().UTC().Format("0102T150405")
 	take := func(who, region string, from *place, kinds ...string) (part, error) {
-		s := session{Run: name, Session: who, Bookmarks: true, From: from}
+		// One early write, then two before and one after the restore in every region.
+		s := session{Run: name, Session: who, Bookmarks: true, From: from, RunWrites: 1 + 3*len(regions)}
 		for _, kind := range kinds {
 			s.Steps = append(s.Steps, step{Region: region, Kind: kind})
 		}
