@@ -18,7 +18,9 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       # The published histories must still give the published result.
-      - run: go run ./cmd/keeps check results/steady-*.jsonl results/travel-*.jsonl results/race-[0-9].jsonl results/race-large-*.jsonl
+      # Rule 2 in docs/rules.md is about the first six runs only.
+      - run: go run ./cmd/keeps check -min-from-copies 500 results/steady-*.jsonl results/travel-*.jsonl
+      - run: go run ./cmd/keeps check results/race-[0-9].jsonl results/race-large-*.jsonl
       - run: go run ./cmd/keeps check -control results/control-*.jsonl results/race-control-*.jsonl
   worker:
     runs-on: ubuntu-latest
