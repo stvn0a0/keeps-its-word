@@ -58,6 +58,7 @@ func saved(rows ...Record) []Record { return rows }
 
 func TestEachPromise(t *testing.T) {
 	two := saved(rec(1, "a", 1), rec(2, "b", 1))
+	gaps := saved(rec(2, "a", 1), rec(5, "b", 1)) // other runs hold the places in between
 	cases := []struct {
 		name string
 		h    History
@@ -72,6 +73,10 @@ func TestEachPromise(t *testing.T) {
 			saved(rec(1, "a", 1), rec(2, "b", 1))), []Promise{WritesFollowReads}},
 		{"a gap in what was visible", hist([]Event{read("a", 1, 1, 2)}, two), []Promise{UnbrokenOrder}},
 		{"a record nobody saved", hist([]Event{read("a", 1, 3, 3)}, two), []Promise{UnbrokenOrder}},
+		{"newest place after the last record", hist([]Event{read("a", 1, 2, 3)}, two), []Promise{UnbrokenOrder}},
+		{"newest place in a gap", hist([]Event{read("a", 1, 1, 3)}, gaps), []Promise{UnbrokenOrder}},
+		{"newest place without any record", hist([]Event{read("a", 1, 0, 1)}, gaps), []Promise{UnbrokenOrder}},
+		{"reads around a gap", hist([]Event{read("a", 1, 0, 0), read("a", 2, 1, 2), read("a", 3, 2, 5)}, gaps), nil},
 		{"confirmed write gone", hist([]Event{write("c", 1, 1, 3)}, two), []Promise{ConfirmedStays}},
 		{"confirmed write in another place", hist([]Event{write("a", 1, 1, 2)}, two), []Promise{ConfirmedStays}},
 		{"saved twice", hist(nil, saved(rec(1, "a", 1), rec(2, "a", 1))), []Promise{SavedOnce}},
