@@ -43,7 +43,9 @@ The second one nearly got me, twice.
 
 **Then** I put 256 KB in every record, and the control saw 45 old answers in 240 reads. I wrote "large records make the copies fall behind" and was pleased. A second look by region showed that 44 of the 45 came from one copy, in Asia. It was stuck for at least a minute and showed none of the new records, while the other four kept up. My number was right and my explanation wasn't.
 
-So old answers come in bursts. That changes how to test: a run with bookmarks and a run without should happen at the same moment, or the burst may hit only one of them. That is the next measurement.
+So old answers come in bursts. That changes how to test: a run with bookmarks and a run without should happen at the same moment, or the burst may hit only one of them.
+
+**So I ran both at once,** twice, over the same steps. Without the bookmark, 26 of 240 reads were old. With it, 0 of 240. Same moment, same copies, one difference. That is the strongest evidence in the project.
 
 ## Points to remember
 
@@ -52,5 +54,6 @@ So old answers come in bursts. That changes how to test: a run with bookmarks an
 - **This is called sequential consistency.** It's about what one session sees, not about everyone seeing the same thing at the same moment.
 - **A zero needs a control.** Show that the test could have failed.
 - **Split a surprising number before explaining it.** By region, by run, by time.
+- **Compare at the same moment.** Otherwise something else may have changed in between.
 - **No reply doesn't mean not saved.** Send a write again only with a key that makes the second one harmless.
 - **If asked "what surprised you?"** Two things: a restore gives idle sessions no warning and reuses record numbers, and one stuck copy produced almost all of my first "old answers".

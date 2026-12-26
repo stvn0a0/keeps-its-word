@@ -41,3 +41,12 @@ Two more pairs of `race -pad 256`, seeds 3 and 4, each control right before its 
 A run with bookmarks and its control so far ran one after the other, so a burst could hit only one of them. Seeds 5 and 6 run both **at the same time**, each after ten quiet minutes. If the control sees a burst and the sessions with bookmarks don't, the bookmark is the reason.
 
 **What happened, noted afterwards.** Not measured yet. The day's limit on written rows stopped both runs, and the program lost what the sessions had seen because it could not fetch the true order. It now saves that first.
+
+**Measured on December 25.** Both pairs ran as planned, the first after about 20 quiet hours, the second after ten quiet minutes.
+
+| | Out of date without bookmarks | With bookmarks, same moment |
+|---|---|---|
+| Seed 5 | 22 of 120, in all five far regions | 0 of 120 |
+| Seed 6 | 4 of 120, in Asia-Pacific and eastern Europe | 0 of 120 |
+
+By the rule above, the bookmark is the reason. Every old answer came from a copy, none from the main one. After the quiet spells the main copy answered many of the far reads itself, with and without bookmarks: 174 of 240 for seed 5, 77 of 240 for seed 6.

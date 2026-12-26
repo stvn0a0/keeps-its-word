@@ -6,9 +6,9 @@ Clients near all six regions write numbered records and read them back at the sa
 
 ## Results
 
-December 24, 2026, on the free plan. The main copy was in western North America. The rules for the consistency runs were [written down](docs/rules.md) before each set, including what I expected and got wrong.
+December 24 and 25, 2026, on the free plan. The main copy was in western North America. The rules for the consistency runs were [written down](docs/rules.md) before each set, including what I expected and got wrong.
 
-**The promise held.** In 13 runs, no rule was broken in 2,482 reads, 2,384 of them answered by a copy other than the main one.
+**The promise held.** In 15 runs, no rule was broken in 2,722 reads, 2,505 of them answered by a copy other than the main one.
 
 **Without the session's bookmark, old answers come in bursts.** A bookmark is a short text that tells the next copy how new it has to be. Most of the time the copies keep up so well that it makes no difference. Then a copy falls behind, and without a bookmark nothing tells you:
 
@@ -16,11 +16,12 @@ December 24, 2026, on the free plan. The main copy was in western North America.
 |---|---|---|
 | Sessions moving between regions | 0 of 739 | 3 of 739 |
 | Write near the main copy, read far away | 0 of 540 | 4 of 540 |
-| The same with 256 KB records | 0 of 480 | **111 of 480** |
+| The same with 256 KB records | 0 of 720 | 137 of 720 |
+| Of those, both kinds at the same moment | **0 of 240** | **26 of 240** |
 
 In two runs, one right after the other, the copy in Asia-Pacific was stuck. All 44 reads there came back without a single record of their run, while the other copies kept up. In a later run, all five far copies were behind at once. Nothing in the answers said so. When I ran the first of them again with bookmarks a few minutes later, that copy was still catching up: reads there waited up to 1.5 seconds or were answered by the main copy, and none was old.
 
-One weakness is left: the runs with and without bookmarks took turns, so a burst could miss one of them. Running both at the same moment is the next measurement.
+Most of these runs took turns, so a burst could have missed the ones with bookmarks. The last row settles that: two pairs ran at the same moment, over the same steps. Every old answer came from a copy that was behind. In the first pair, 22 of the 27 reads that a copy answered without a bookmark were old. With one, 0 of 39 were.
 
 **A lost reply is a real danger.** I killed clients right after they sent a write, then sent the write again, as many programs do:
 
@@ -57,7 +58,7 @@ To run your own, create a D1 database in western North America (`--location wnam
 
 ## What this doesn't show
 
-- These runs can't cut the network between Cloudflare's own machines. They show what one careful outside user sees on one evening.
+- These runs can't cut the network between Cloudflare's own machines. They show what one careful outside user sees on two days.
 - I don't know why copies fall behind. Large records and a quiet spell beforehand are my guesses, not findings.
 - The controls broke only two of the rules: reads going back in time, and missing your own writes. With one main copy numbering all writes, a copy that is merely behind can't break the order of writes.
 - Two runs with large records and bookmarks were cut off by a 45-second limit of mine while a copy was stuck, and left no history. I repeated them with more time. The program now keeps what it has when a run fails.
