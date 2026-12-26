@@ -166,7 +166,7 @@ func run(args []string) error {
 	return errors.Join(errors.Join(failures...), finish(w, name, histories, *out, !scenarios[*scenario].bookmarks))
 }
 
-// finish adds the true order, saves the history and reports on it.
+// finish adds the true order, saves the history and reports on it. Its error is the verdict that check would give.
 func finish(w *worker, name string, histories []history.History, out string, control bool) error {
 	var all history.History
 	for _, h := range histories {
@@ -187,8 +187,7 @@ func finish(w *worker, name string, histories []history.History, out string, con
 		return err // without the true order there is nothing to check, but what the sessions saw is kept
 	}
 	fmt.Println(out)
-	report(all, control)
-	return nil
+	return report(all, control).verdict(control)
 }
 
 // retry kills clients while their write is on the way, sends the write again, and counts what was saved twice.

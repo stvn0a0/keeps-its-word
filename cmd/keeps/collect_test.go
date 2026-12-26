@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stvn0a0/keeps-its-word/internal/checker"
 	"github.com/stvn0a0/keeps-its-word/internal/history"
 )
 
@@ -77,6 +79,56 @@ func TestARunIsKeptWithoutTheTrueOrder(t *testing.T) {
 	defer file.Close()
 	if kept, err := history.Load(file); err != nil || !reflect.DeepEqual(kept.Events, seen.Events) {
 		t.Errorf("got %v (%v), want what the session saw", kept.Events, err)
+	}
+}
+
+// A run must end the way check would for the same history, and leave that history behind either way.
+func TestARunEndsWithItsVerdict(t *testing.T) {
+	file, err := os.Open(filepath.Join("..", "..", "results", "steady-1.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	clean, err := history.Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, ok := checker.Plant(clean, checker.ReadOwnWrites, rand.New(rand.NewPCG(1, 0)))
+	if !ok {
+		t.Fatal("no place for a planted error")
+	}
+	cases := []struct {
+		name    string
+		h       history.History
+		control bool
+		passes  bool
+	}{
+		{"clean", clean, false, true},
+		{"broken promise", old, false, false},
+		{"nothing to plant errors in", history.History{Events: clean.Events[:1], Saved: clean.Saved}, false, false},
+		{"control with old answers", old, true, true},
+		{"control without old answers", clean, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewEncoder(w).Encode(map[string]any{"saved": c.h.Saved})
+			}))
+			defer server.Close()
+			out := filepath.Join(t.TempDir(), "run.jsonl")
+			err := finish(&worker{url: server.URL}, "test", []history.History{{Events: c.h.Events}}, out, c.control)
+			if (err == nil) != c.passes {
+				t.Errorf("the run ended with %v", err)
+			}
+			file, err := os.Open(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			if kept, err := history.Load(file); err != nil || !reflect.DeepEqual(kept, c.h) {
+				t.Errorf("the history was not kept as it was (%v)", err)
+			}
+		})
 	}
 }
 
