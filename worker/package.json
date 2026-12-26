@@ -5,6 +5,7 @@
   "scripts": {
     "types": "wrangler types --include-runtime=true src/runtime.d.ts",
     "check": "npm run types && tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
     "dev": "wrangler dev --port 8799",
     "deploy": "wrangler deploy"
   },

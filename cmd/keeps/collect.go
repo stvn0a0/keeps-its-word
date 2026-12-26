@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -283,43 +285,67 @@ func lag(args []string) error {
 	}
 	name := runName("lag", time.Now())
 	fmt.Println("region  ran in  answered by    typical   slowest   first look was too old")
+	missing := 0
 	for _, region := range regions { // one region at a time, so the writes don't disturb each other
-		var got struct {
-			Waits []struct {
-				City, From string
-				Main       bool
-				Ms         float64
-				Stale      int
-			}
-		}
+		var got lagAnswer
 		if err := w.call("lag", map[string]any{"run": name, "region": region, "times": *times}, &got); err != nil {
 			return err
 		}
-		if len(got.Waits) == 0 {
-			fmt.Printf("%-6s  no copy showed the write in time\n", region)
-			continue
-		}
-		var ms []float64
-		old, from := 0, map[string]bool{}
-		for _, one := range got.Waits {
-			ms = append(ms, one.Ms)
-			if one.Stale > 0 {
-				old++
-			}
-			label := one.From
-			if one.Main {
-				label += " (main)"
-			}
-			from[label] = true
-		}
-		slices.Sort(ms)
-		names := []string{}
-		for n := range from {
-			names = append(names, n)
-		}
-		slices.Sort(names)
-		fmt.Printf("%-6s  %-6s  %-12s  %5.0f ms  %5.0f ms   %d of %d\n", region, got.Waits[0].City,
-			strings.Join(names, ", "), ms[len(ms)/2], ms[len(ms)-1], old, len(got.Waits))
+		fmt.Println(got.row(region, *times))
+		missing += *times - len(got.Waits)
+	}
+	if tried := *times * len(regions); missing == 0 {
+		fmt.Printf("All %d writes showed up.\n", tried)
+	} else {
+		fmt.Printf("%d of %d writes never showed up. The times leave them out.\n", missing, tried)
 	}
 	return nil
+}
+
+// look is what a client saw of one write: when a copy showed it, or when the client gave up on it.
+type look struct {
+	City, From string
+	Main       bool
+	Ms         float64
+	Stale      int
+}
+
+// lagAnswer holds the writes that showed up, and the ones that never did.
+type lagAnswer struct{ Waits, Late []look }
+
+// row sums up one region. The times come from the writes that showed up, the counts from all that were tried.
+func (got lagAnswer) row(region string, tried int) string {
+	missing, givenUp := tried-len(got.Waits), ""
+	if len(got.Late) > 0 {
+		slowest := slices.MaxFunc(got.Late, func(a, b look) int { return cmp.Compare(a.Ms, b.Ms) })
+		givenUp = fmt.Sprintf(" (given up after %.0f ms)", slowest.Ms)
+	}
+	if len(got.Waits) == 0 {
+		city := ""
+		if len(got.Late) > 0 {
+			city = got.Late[0].City
+		}
+		return fmt.Sprintf("%-6s  %-6s  none of %d writes showed up%s", region, city, tried, givenUp)
+	}
+	var ms []float64
+	old, from := missing, map[string]bool{} // a write that never showed up was missing at the first look too
+	for _, one := range got.Waits {
+		ms = append(ms, one.Ms)
+		if one.Stale > 0 {
+			old++
+		}
+		label := one.From
+		if one.Main {
+			label += " (main)"
+		}
+		from[label] = true
+	}
+	slices.Sort(ms)
+	names := slices.Sorted(maps.Keys(from))
+	row := fmt.Sprintf("%-6s  %-6s  %-12s  %5.0f ms  %5.0f ms   %d of %d", region, got.Waits[0].City,
+		strings.Join(names, ", "), ms[len(ms)/2], ms[len(ms)-1], old, tried)
+	if missing > 0 {
+		row += fmt.Sprintf(", and %d never showed up%s", missing, givenUp)
+	}
+	return row
 }

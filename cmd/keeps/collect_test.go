@@ -174,3 +174,32 @@ func TestCountRetries(t *testing.T) {
 		t.Errorf("got %d first tries and %d doubles, want 2 and 1", first, twice)
 	}
 }
+
+// Writes that never showed up are the slowest of all, so they must not drop out of the numbers.
+func TestLagCountsWhatNeverShowedUp(t *testing.T) {
+	saw := func(ms float64, stale int) look { return look{City: "KIX", From: "APAC", Ms: ms, Stale: stale} }
+	late := func(ms float64) look { return look{City: "KIX", Ms: ms} }
+	cases := []struct {
+		name string
+		got  lagAnswer
+		want string
+	}{
+		{"all showed up", lagAnswer{Waits: []look{saw(30, 1), saw(10, 0), saw(20, 0), saw(12, 0)}},
+			"apac    KIX     APAC             20 ms     30 ms   1 of 4"},
+		{"some never did", lagAnswer{Waits: []look{saw(30, 1), saw(10, 0)}, Late: []look{late(4100), late(5200)}},
+			"apac    KIX     APAC             30 ms     30 ms   3 of 4, and 2 never showed up (given up after 5200 ms)"},
+		{"none did", lagAnswer{Late: []look{late(4100), late(5200), late(4000), late(4000)}},
+			"apac    KIX     none of 4 writes showed up (given up after 5200 ms)"},
+		{"an older Worker only leaves them out", lagAnswer{Waits: []look{saw(30, 1), saw(10, 0)}},
+			"apac    KIX     APAC             30 ms     30 ms   3 of 4, and 2 never showed up"},
+		{"an older Worker that saw nothing", lagAnswer{},
+			"apac            none of 4 writes showed up"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if row := c.got.row("apac", 4); row != c.want {
+				t.Errorf("got\n%s\nwant\n%s", row, c.want)
+			}
+		})
+	}
+}
