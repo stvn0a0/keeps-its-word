@@ -130,6 +130,12 @@ func plan(scenario, name string, sessions, steps int, rng *rand.Rand) ([]session
 	return all, nil
 }
 
+// runName names one run. All runs share a table and a folder, so the random end keeps apart two that start in the
+// same second.
+func runName(kind string, start time.Time) string {
+	return fmt.Sprintf("%s-%s-%08x", kind, start.UTC().Format("0102T150405"), rand.Uint32())
+}
+
 func run(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	connect := target(flags)
@@ -144,7 +150,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	name := fmt.Sprintf("%s-%d-%s", *scenario, *seed, time.Now().UTC().Format("0102T150405"))
+	name := runName(fmt.Sprintf("%s-%d", *scenario, *seed), time.Now())
 	planned, err := plan(*scenario, name, *sessions, *steps, rand.New(rand.NewPCG(*seed, 0)))
 	if err != nil {
 		return err
@@ -173,13 +179,15 @@ func finish(w *worker, name string, histories []history.History, out string, con
 		all.Events = append(all.Events, h.Events...)
 	}
 	noOrder := w.call("saved", map[string]string{"run": name}, &all)
+	ifExists := os.O_TRUNC
 	if out == "" {
 		out = filepath.Join("runs", name+".jsonl")
+		ifExists = os.O_EXCL // a path nobody chose must not replace an earlier history
 	}
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return err
 	}
-	file, err := os.Create(out)
+	file, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|ifExists, 0o666)
 	if err != nil {
 		return err
 	}
@@ -208,7 +216,7 @@ func retry(args []string) error {
 	fmt.Println("retry      killed after   first try had been saved   ended up saved twice")
 	for _, keyed := range []bool{false, true} {
 		for _, after := range waits {
-			name := fmt.Sprintf("retry-%t-%d-%s", keyed, after, time.Now().UTC().Format("0102T150405"))
+			name := runName(fmt.Sprintf("retry-%t-%d", keyed, after), time.Now())
 			var wait sync.WaitGroup
 			var lock sync.Mutex
 			var all history.History
@@ -274,7 +282,7 @@ func lag(args []string) error {
 	if err := w.call("setup", struct{}{}, &struct{}{}); err != nil {
 		return err
 	}
-	name := "lag-" + time.Now().UTC().Format("0102T150405")
+	name := runName("lag", time.Now())
 	fmt.Println("region  ran in  answered by    typical   slowest   first look was too old")
 	for _, region := range regions { // one region at a time, so the writes don't disturb each other
 		var got struct {
