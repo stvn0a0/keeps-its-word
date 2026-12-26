@@ -47,8 +47,9 @@ func fail(err error) {
 func check(args []string) error {
 	flags := flag.NewFlagSet("check", flag.ExitOnError)
 	control := flags.Bool("control", false, "the run threw its bookmarks away, so broken promises are expected")
+	needed := flags.Int("min-from-copies", 0, "fail unless copies other than the main one answered at least this many reads, all files together")
 	flags.Parse(args)
-	var total outcome
+	total := outcome{needed: *needed}
 	for _, path := range flags.Args() {
 		file, err := os.Open(path)
 		if err != nil {
@@ -64,6 +65,10 @@ func check(args []string) error {
 		total.broken += one.broken
 		total.old += one.old
 		total.missed += one.missed
+		total.copies += one.copies
+	}
+	if *needed > 0 {
+		fmt.Printf("%d reads from copies together, at least %d needed\n", total.copies, *needed)
 	}
 	return total.verdict(*control)
 }
@@ -73,18 +78,20 @@ type outcome struct {
 	broken int // broken promises
 	old    int // reads that were out of date
 	missed int // rules whose planted errors were not all caught
+	copies int // reads answered by a copy other than the main one
+	needed int // how many of those there have to be, or 0
 }
 
 func (o outcome) verdict(control bool) error {
 	switch {
 	case control && o.old == 0:
 		return errors.New("the control saw no old answers, so it proves nothing")
-	case control:
-		return nil
-	case o.broken > 0:
+	case !control && o.broken > 0:
 		return fmt.Errorf("%d broken promises", o.broken)
-	case o.missed > 0:
+	case !control && o.missed > 0:
 		return fmt.Errorf("the checker could not prove itself for %d rules", o.missed)
+	case o.copies < o.needed:
+		return fmt.Errorf("copies answered %d reads, but at least %d are needed", o.copies, o.needed)
 	}
 	return nil
 }
@@ -93,7 +100,7 @@ func (o outcome) verdict(control bool) error {
 // to show that the checker would have noticed.
 func report(h history.History, control bool) outcome {
 	r := checker.Check(h)
-	result := outcome{broken: len(r.Broken), old: r.Old}
+	result := outcome{broken: len(r.Broken), old: r.Old, copies: r.FromCopies}
 	fmt.Printf("  %d reads (%d from copies, %d out of date), %d confirmed writes, %d without a reply, %d failed reads, %d records saved\n",
 		r.Reads, r.FromCopies, r.Old, r.Writes, r.Unknown, r.Failed, len(h.Saved))
 	for _, p := range checker.Promises {
