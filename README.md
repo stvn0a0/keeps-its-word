@@ -46,7 +46,7 @@ The lesson version, from the basics: [One true order](docs/notes/01-one-true-ord
 
 ## Try it
 
-The histories of all consistency runs are in [results](results), so the checker works without a Cloudflare account. It needs Go 1.27 or newer.
+The histories of the 27 consistency runs that finished are in [results](results), so the checker works without a Cloudflare account. It needs Go 1.27 or newer.
 
 ```
 go test ./...
@@ -61,7 +61,7 @@ To run your own, create a D1 database in western North America (`--location wnam
 - These runs can't cut the network between Cloudflare's own machines. They show what one careful outside user sees on two days.
 - I don't know why copies fall behind. Large records and a quiet spell beforehand are my guesses, not findings.
 - The controls broke only two of the rules: reads going back in time, and missing your own writes. With one main copy numbering all writes, a copy that is merely behind can't break the order of writes.
-- Two runs with large records and bookmarks were cut off by a 45-second limit of mine while a copy was stuck, and left no history. I repeated them with more time. The program now keeps what it has when a run fails.
+- Two runs with large records and bookmarks were cut off by a 45-second limit of mine while a copy was stuck, and left no history. I repeated them with more time. The first try at running both kinds at the same moment was stopped by the daily limit on written rows and left no history either. I repeated it the next day. The program now keeps what it has when a run fails.
 - With small records, the copy nearest the writer was never behind at the first look (120 tries), so I could not measure its delay.
 - Region hints are best effort. The clients meant for eastern Europe ran in Milan.
 - Killing a client is my stand-in for a lost connection.
