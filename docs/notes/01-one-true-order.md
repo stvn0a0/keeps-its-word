@@ -56,4 +56,3 @@ So old answers come in bursts. That changes how to test: a run with bookmarks an
 - **Split a surprising number before explaining it.** By region, by run, by time.
 - **Compare at the same moment.** Otherwise something else may have changed in between.
 - **No reply doesn't mean not saved.** Send a write again only with a key that makes the second one harmless.
-- **If asked "what surprised you?"** Two things: a restore gives idle sessions no warning and reuses record numbers, and one stuck copy produced almost all of my first "old answers".
